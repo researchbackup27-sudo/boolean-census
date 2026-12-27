@@ -31,7 +31,17 @@ cc -O3 types.c -o types
 ./types 5 types_n5.bin
 ```
 
-`census.load_types("types_n5.bin", 5)` reads it.
+`census.load_types("types_n5.bin", 5)` reads it. The two samples of five-input types in the paper are:
+
+```python
+import numpy as np, census
+codes, sizes = census.load_types("types_n5.bin", 5)
+p = sizes / sizes.sum()
+first = np.random.default_rng(20261227).choice(len(codes), 1500, replace=True, p=p)
+q = sizes.astype(float)
+q[np.unique(first)] = 0
+new = np.random.default_rng(20261228).choice(len(codes), 300, replace=False, p=q / q.sum())
+```
 
 ## Datasets
 
