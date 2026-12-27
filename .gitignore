@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.DS_Store
+*.log
+*.out
+output/
+outputs/
+.lake/
+build/
+*.bin
+*.pt
