@@ -9,9 +9,9 @@ Reference implementation and formal proofs for:
 - `census.py`: the methods of the paper. Types of Boolean functions and their levels, the three designs of
   hidden rows, the training of one-hidden-layer networks (Algorithm 1), the price of a table by a linear
   program over hidden units (Algorithm 2), the trained cost, the kernel of a network at its starting weights
-  and the kernel norm, the price rule, the kernel rule and the mix of both, the neighbour vote, the low-level
-  rule and the direct rule, the ceiling, tables of four features from a data set with shuffled labels as
-  reference, and the exact signed-rank test with Holm's correction.
+  and the kernel norm, the price rule, the kernel rule and the mix of both, the neighbour vote, the
+  low-degree fit, the low-level rule and the direct rule, the ceiling, tables of four features from a data
+  set with shuffled labels as reference, and the exact signed-rank test with Holm's correction.
 - `demo.py`: runs these methods on a few four-input functions and on synthetic data sets, then checks the
   implementation against naive code, library routines and exact values. Needs no data set, downloads nothing,
   and finishes in about 40 seconds on a laptop CPU.

@@ -19,9 +19,9 @@ Map from the paper to the code
   leave-one-out regression (Section 3.3) ...... leave_one_out, harmonic_mean_margin
   price rule, kernel rule ..................... cheaper_table_rule
   mix of both costs, Eq. (7) .................. fit_mix, mix_rule
-  other rules (Section 5.3) ................... neighbour_vote, low_level_rule, direct_rule,
-                                                gaussian_kernel, usual_relu_tangent_kernel,
-                                                equal_layer_kernel
+  other rules (Section 5.3) ................... neighbour_vote, low_degree_fit, low_level_rule,
+                                                direct_rule, gaussian_kernel,
+                                                usual_relu_tangent_kernel, equal_layer_kernel
   agreement and ceiling (Sections 5.3, 5.6) ... agreement, ceiling, bootstrap_interval
   real tables (Section 5.4) ................... binarise, usable_features, feature_groups,
                                                 four_feature_table, label_types, shuffle_labels
@@ -511,11 +511,27 @@ def fit_mix(prices, norms, right, fitted):
 
 
 def neighbour_vote(labels):
-    """True where most rows that differ from the hidden row in one input carry its label. With an
-    even number of inputs the vote can be tied; ties count as not right."""
+    """1 where most rows that differ from the hidden row in one input carry its label, 0 where most
+    do not. With an even number of inputs the vote can be tied; ties give one half."""
     n = int(np.log2(labels.shape[1]))
     rows = np.arange(labels.shape[1])
-    return labels * sum(labels[:, rows ^ (1 << j)] for j in range(n)) > 0
+    return np.sign(labels * sum(labels[:, rows ^ (1 << j)] for j in range(n))) / 2 + 0.5
+
+
+def low_degree_fit(labels, degree):
+    """1 where the least-squares fit of the visible rows by products of at most `degree` inputs has the
+    sign of the hidden label, 0 where it has the other sign, one half where it is zero. The paper uses
+    degree 1 for tanh and 2 for ReLU. The degree must be below the number of inputs."""
+    count = labels.shape[1]
+    n = int(np.log2(count))
+    if degree >= n:
+        raise ValueError("degree must be below the number of inputs")
+    x = inputs(n)
+    products = np.column_stack([x[:, list(s)].prod(1) for d in range(degree + 1)
+                                for s in itertools.combinations(range(n), d)])
+    leverage = products.shape[1] / count
+    margin = labels * (labels @ products @ products.T / count) - leverage
+    return np.sign(np.where(np.abs(margin) < 1e-9, 0, margin)) / 2 + 0.5
 
 
 def low_level_rule(labels):
@@ -526,15 +542,15 @@ def low_level_rule(labels):
 
 
 def agreement(rule, right, fitted):
-    """Share of the answers of fitted networks that the rule names. rule (F, N); right and fitted
-    (F, N, starts)."""
-    return float(((rule[:, :, None] == right) & fitted).sum() / fitted.sum())
+    """Share of the answers of fitted networks that the rule names. rule (F, N), with one half for
+    ties; right and fitted (F, N, starts)."""
+    return float((np.where(right, rule[:, :, None], 1 - rule[:, :, None] * 1.0) * fitted).sum() / fitted.sum())
 
 
 def ceiling(right, steps=20_000):
     """Estimated agreement of the best fixed answer per hidden row, from right answers (rows,
-    starts). Pass only rows on which every start fitted its visible rows. Maximum-likelihood distribution of the chance p of a right answer on a grid, then the
-    mean of max(p, 1 - p)."""
+    starts). Pass only rows on which every start fitted its visible rows. Maximum-likelihood
+    distribution of the chance p of a right answer on a grid, then the mean of max(p, 1 - p)."""
     rows, starts = right.shape
     counts = np.bincount(right.sum(1).astype(int), minlength=starts + 1) / rows
     grid = np.linspace(0, 1, 101)

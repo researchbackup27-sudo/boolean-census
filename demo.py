@@ -9,7 +9,7 @@ Steps
   [2/6] Algorithm 1 on "sorted", 18e7 and random four-input functions, in the three designs of
         hidden rows
   [3/6] Algorithm 2: prices of these functions and of all their rivals
-  [4/6] the rules (price, trained cost, kernels, mix, neighbour vote, low-level, direct) against the
+  [4/6] the rules (price, trained cost, kernels, mix, neighbour vote, low-degree, low-level, direct) against the
         answers of the networks, with an interval for the price rule, and the ceiling
   [5/6] tables of four features from synthetic data sets, real against shuffled labels
   [6/6] implementation checks against naive code, library routines or exact values
@@ -99,7 +99,9 @@ for act in C.ACTIVATIONS:
             C.mix_rule(prices[act], norms[act], v, rho), right, fitted),
         **{name: C.agreement(np.array([C.leave_one_out(k, row) * row > 0 for row in labels]), right, fitted)
            for name, k in fixed.items()},
-        "neighbour vote (ties count as wrong)": C.agreement(C.neighbour_vote(labels), right, fitted),
+        "neighbour vote (ties count one half)": C.agreement(C.neighbour_vote(labels), right, fitted),
+        "low-degree fit (degree 1 for tanh, 2 for ReLU)": C.agreement(
+            C.low_degree_fit(labels, 1 if act == "tanh" else 2), right, fitted),
         "low-level rule": C.agreement(C.low_level_rule(labels), right, fitted),
         "ceiling (rough estimate, see below)": C.ceiling(right[fitted.all(2)]),
         "price rule, first two functions": C.agreement(C.cheaper_table_rule(prices[act])[:2], right[:2], fitted[:2]),
@@ -159,9 +161,27 @@ ok.append(compare("leave-one-out formula (Lemma 3) against 16 separate fits",
 ok.append(compare("Theorem 2 on 'sorted' against 16 separate fits",
                   np.full(16, C.harmonic_mean_margin(kernel, s)), [s[r] * refit(kernel, s, r) for r in range(16)], 1e-8))
 
-vote = [[row[r] * sum(row[q] for q in range(16) if bin(q ^ r).count("1") == 1) > 0 for r in range(16)] for row in labels]
+vote = [[(np.sign(row[r] * sum(row[q] for q in range(16) if bin(q ^ r).count("1") == 1)) + 1) / 2 for r in range(16)]
+        for row in labels]
 ok.append(compare("neighbour vote against a loop over pairs of rows", C.neighbour_vote(labels), vote))
 
+
+def least_squares(y, r, degree):
+    """the visible rows fitted by a library routine, read at row r"""
+    n = int(np.log2(len(y)))
+    x, seen = C.inputs(n), np.delete(np.arange(len(y)), r)
+    terms = np.column_stack([x[:, [j for j in range(n) if s >> j & 1]].prod(1)
+                             for s in range(len(y)) if bin(s).count("1") <= degree])
+    value = y[r] * (terms[r] @ np.linalg.lstsq(terms[seen], y[seen], rcond=None)[0])
+    return 0.5 if abs(value) < 1e-9 else float(value > 0)
+
+
+for d in (1, 2):
+    ok.append(compare(f"low-degree fit, degree {d}, against a least-squares routine", C.low_degree_fit(labels, d),
+                      [[least_squares(row, r, d) for r in range(16)] for row in labels]))
+five = C.labels_of(np.random.default_rng(0).integers(0, 2 ** 32, 8, dtype=np.uint64), 5)
+ok.append(compare("low-degree fit, degree 2, five inputs, with ties", C.low_degree_fit(five, 2),
+                  [[least_squares(row, r, 2) for r in range(32)] for row in five]))
 
 
 def smallest_code(code):
